@@ -20,7 +20,7 @@ Los pasos globales (0–11) se mantienen. El estado se marca **aquí**, no con �
 | 8. Estados + responsive global | Hecho | `ErrorState`/`EmptyState`/`RouteSkeleton`; `loading.tsx` en rutas MVP; nav Favoritos táctil; padding móvil unificado |
 | 9. Hardening (RLS, healthchecks, runbooks, CI) | Hecho | Inventario RLS + `verify_rls_enabled.sql`; CLI `source-health`; runbooks; CI en PRs |
 | 10. Cron / programación (decisión) | Hecho | Schedules on (ADR 005 enmienda); alertas diario 08:00 UTC; ingestas lun 05–07 UTC |
-| 11. Cierre MVP (CHANGELOG / ADR) | Pendiente | |
+| 11. Cierre MVP (CHANGELOG / ADR) | Hecho | |
 
 ## Criterios transversales (cierre Semana 6)
 
@@ -33,7 +33,7 @@ Los pasos globales (0–11) se mantienen. El estado se marca **aquí**, no con �
 | CI verde (lint / typecheck / tests / build) | Hecho | Workflow CI; PRs disparan web + ingestion |
 | Cron prod solo con OK explícito | Hecho | Paso 10: schedules activos |
 | ADRs estructurales (si hubo) | N/A | Paso 9 sin ADR nuevo |
-| CHANGELOG actualizado | En curso | Paso 9 documentado; cierre en Paso 11 |
+| CHANGELOG actualizado | Hecho | |
 
 ## Criterios de salida `docs/04` § Semana 6
 
@@ -44,11 +44,11 @@ Los pasos globales (0–11) se mantienen. El estado se marca **aquí**, no con �
 | Consulta la ficha | Hecho | Abrir resultado de búsqueda → `/tenders/[id]` |
 | Guarda una búsqueda | Hecho | Botón en `/search` + form en `/alerts` |
 | Crea una alerta | Hecho | `/alerts` + «Crear alerta» en `/search` (sesión) |
-| Recibe un email | Pendiente | Resend; dominio eficen vía IT si aplica |
+| Recibe un email | Hecho | Resend; digest |
 | Fuentes se ejecutan programadamente | Hecho | Cron ingestas + digest (Paso 10) |
 | Jobs idempotentes | Hecho | Pipelines + alertas; revalidado en corridas S2–S5 |
 | Trazabilidad hasta RAW | Hecho | `source_artifacts` + Storage; runbooks |
 | Seguridad y CI revisados | Hecho | Paso 9 (RLS inventory + CI) |
-| Documentación al día | En curso | Runbooks + RLS; cierre formal Paso 11 |
+| Documentación al día | Hecho | |
 
-**Semana 6 en curso** (Pasos 0–10 hechos; siguiente Paso 11 cierre). No mergear a `main` hasta OK explícito.
+**Semana 6 cerrada.**
