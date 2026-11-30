@@ -1,9 +1,11 @@
 # Cron externo → `workflow_dispatch` (ADR 020)
 
-GitHub Actions **ejecuta** ingestas y alertas; el **despertador** es un cron
+GitHub Actions **ejecuta** ingestas, alertas y limpiezas; el **despertador** es un cron
 fuera de GitHub (p. ej. [cron-job.org](https://cron-job.org)) que llama a la
 API `workflow_dispatch`. No uses `on.schedule` en estos workflows (evita dobles
 corridas y la cola best-effort de GitHub).
+
+`offer-intake.yml` **no** forma parte del cron: solo disparo manual desde Actions.
 
 ## 1. Personal Access Token (PAT)
 
@@ -37,19 +39,21 @@ export GITHUB_TOKEN=ghp_...   # o fine-grained
 ./scripts/dispatch-workflow.sh ingest-catalunya.yml
 ```
 
-## 3. Prueba madrugada jueves 2026-10-29 (Madrid = UTC+1)
+## 3. Cadencia de producto (UTC)
 
-Crear **7 jobs** (PLACSP son tres sindicaciones; un dispatch = una).
+**9 jobs** diarios (PLACSP = tres dispatches; un dispatch = una sindicación).
 
-| # | Hora Madrid | UTC | Workflow file | Body `inputs` (además de `"ref":"main"`) |
-|---|---|---|---|---|
-| 1 | 03:00 | 02:00 | `ingest-placsp.yml` | `syndication=placsp`, `mode=live`, `upload_storage=true` |
-| 2 | 03:00 | 02:00 | `ingest-placsp.yml` | `syndication=placsp_agregadas`, `mode=live`, `upload_storage=true` |
-| 3 | 03:00 | 02:00 | `ingest-placsp.yml` | `syndication=placsp_menores`, `mode=live`, `upload_storage=true` |
-| 4 | 05:00 | 04:00 | `ingest-catalunya.yml` | `mode=live`, `since_days=7`, `max_pages=20`, `page_size=1000`, `upload_storage=true` |
-| 5 | 06:00 | 05:00 | `ingest-euskadi.yml` | `mode=live`, `max_pages=50`–`100`, `upload_storage=true` (auto_recent siempre) |
-| 6 | 07:00 | 06:00 | `alerts-match.yml` | `mode=write` |
-| 7 | 07:30 | 06:30 | `alerts-digest.yml` | `mode=write-resend` |
+| # | UTC | Workflow file | Body `inputs` (además de `"ref":"main"`) |
+|---|---|---|---|
+| 1 | 00:00 | `ingest-placsp.yml` | `syndication=placsp`, `mode=live`, `upload_storage=true` |
+| 2 | 02:00 | `ingest-placsp.yml` | `syndication=placsp_menores`, `mode=live`, `upload_storage=true` |
+| 3 | 04:00 | `ingest-placsp.yml` | `syndication=placsp_agregadas`, `mode=live`, `upload_storage=true` |
+| 4 | 06:00 | `ingest-euskadi.yml` | `mode=live`, `max_pages=50`–`100`, `upload_storage=true` (auto_recent siempre) |
+| 5 | 06:30 | `ingest-catalunya.yml` | `mode=live`, `since_days=7`, `max_pages=20`, `page_size=1000`, `upload_storage=true` |
+| 6 | 07:15 | `alerts-match.yml` | `mode=write` |
+| 7 | 07:30 | `alerts-digest.yml` | `mode=write-resend` |
+| 8 | 17:00 | `cleanup-tenders.yml` | `apply=true` (y parámetros de retención del workflow) |
+| 9 | 17:15 | `cleanup-orphans.yml` | `apply=true` |
 
 Booleanos en JSON de la API: usar string `"true"` / `"false"` (GitHub los
 normaliza en `workflow_dispatch`).
@@ -123,25 +127,13 @@ Alerts digest:
 
 1. Create cronjob → URL =  
    `https://api.github.com/repos/tecnico4-dev/efilicit/actions/workflows/ingest-placsp.yml/dispatches`
-2. Method **POST**, schedule en zona **Europe/Madrid** (o UTC con la tabla).
+2. Method **POST**, schedule en zona **UTC** (o Europe/Madrid con la conversión correspondiente).
 3. Headers: `Authorization: Bearer …`, `Accept: application/vnd.github+json`,
    `Content-Type: application/json`, opcional `X-GitHub-Api-Version: 2022-11-28`.
 4. Body = JSON de arriba.
-5. Repetir para los 7 jobs.
+5. Repetir para los 9 jobs de la tabla.
 
-## 4. Cadencia estable (después de la prueba)
-
-Ajustar los mismos 7 jobs a [ADR 020](../adr/020-alertas-match-post-ingesta-y-digest-diario.md):
-
-| Workflow | UTC estable |
-|---|---|
-| PLACSP ×3 | lun 05:00 |
-| Catalunya | lun 06:00 |
-| Euskadi | lun 07:00 |
-| Alerts match | lun 08:00 |
-| Alerts digest | diario 09:00 |
-
-## 5. Verificación
+## 4. Verificación
 
 - Actions → run reciente → evento **`workflow_dispatch`** (no `schedule`).
 - Secrets del repo (`EFILICIT_DATABASE_URL` session pooler, Resend, etc.) sin cambio.

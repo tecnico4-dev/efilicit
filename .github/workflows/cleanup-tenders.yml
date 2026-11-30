@@ -1,5 +1,5 @@
 # Purge de licitaciones canónicas con escudos de retención (ADR 031).
-# Disparo: solo workflow_dispatch (manual). Sin on.schedule por ahora.
+# Disparo: workflow_dispatch (cron externo diario 17:00 UTC + manual). Sin on.schedule.
 # Default = dry-run. apply borra tenders + artifacts/RAW huérfanos del lote.
 # No lanzar mientras corre una ingesta.
 name: Cleanup tenders (retention)

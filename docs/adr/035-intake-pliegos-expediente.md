@@ -31,8 +31,8 @@ El RAW por entry se localiza desde la licitación: `tender_sources.artifact_id` 
    - Vuelca filas `offer_*` de forma idempotente (`on conflict do nothing` / `ignoreDuplicates`).
    - **No** descarga PDFs ni escribe en `offer-docs`.
    - **No** marca el trabajo de cola como `done` (sigue `pending` para el worker de descargas).
-   - Timeout corto y fallo graceful: si falta `SUPABASE_SERVICE_ROLE_KEY`, RAW o la fuente no es PLACSP, la UI no tumba el alta; el cron sigue siendo el fallback.
-3. **Worker batch** `run-offer-intake` (Python, `service_role` vía `EFILICIT_DATABASE_URL` + Storage) en GitHub Actions `offer-intake.yml`, solo `workflow_dispatch` (ADR 005). Cadencia productiva: **1–2×/día** vía cron externo (descargas de pliegos FileSystem + re-apply idempotente). Sin backend HTTP permanente ni cola externa.
+   - Timeout corto y fallo graceful: si falta `SUPABASE_SERVICE_ROLE_KEY`, RAW o la fuente no es PLACSP, la UI no tumba el alta; el worker batch manual sigue siendo el fallback.
+3. **Worker batch** `run-offer-intake` (Python, `service_role` vía `EFILICIT_DATABASE_URL` + Storage) en GitHub Actions `offer-intake.yml`, solo `workflow_dispatch` (ADR 005). **Sin cron externo** por ahora: disparo **manual** (descargas de pliegos FileSystem + re-apply idempotente). Sin backend HTTP permanente ni cola externa.
 4. **Parser de referencia** `offer_intake/placsp_terms.py` + `plan.py` (Python). Port TS server-only para la fase sync; el worker Python sigue siendo la SoT del batch. Fixtures compartidas (`ingestion/tests/fixtures/placsp/`). La UI/cliente **no** conoce CODICE.
 5. **Bucket privado `offer-docs`** (`{offer_case_id}/{sha256}.{ext}`). Lectura `authenticated` + `is_app_user()` (signed URLs con la sesión, sin `service_role` en navegador); escritura solo worker. Tope de tamaño por fichero en el worker.
 6. **Volcado idempotente**: `source_key` + unique `(offer_case_id, source_key)` en pliegos, requisitos, entregables e hitos. Sync y worker solo insertan lo que falta; nunca sobrescriben filas existentes (las ediciones del usuario mandan).
@@ -52,7 +52,7 @@ El RAW por entry se localiza desde la licitación: `tender_sources.artifact_id` 
 ## Consecuencias
 
 - Pestañas Pliegos / Sobres / Requisitos / Calendario con datos estructurados **al añadir** el expediente (sync).
-- PDFs y `storage_path` de pliegos siguen con latencia del cron (1–2×/día).
+- PDFs y `storage_path` de pliegos siguen con latencia del disparo manual del worker (`offer-intake`).
 - Doble mantenimiento parser Python ↔ TS (tests con la misma fixture).
 - `SUPABASE_SERVICE_ROLE_KEY` en el entorno del servidor web (local `.env.local`; Vercel secret cuando se habilite remoto). Nunca en el navegador.
 

@@ -25,7 +25,7 @@ Euskadi KontratazioA: `run-euskadi` (Semana 3 Paso 9).
 - Matching batch → cola: `efilicit_ingestion.alerts` (`run_alert_batch`).
 - Digest: `drain_daily_digests` + `FakeEmailSender` / `ResendEmailSender`.
 - CLI: `run-alerts` — **dry-run por defecto**; `--phase match|send|all`.
-- Workflows: `alerts-match.yml` (lun 08:00 UTC, match) · `alerts-digest.yml` (diario 09:00 UTC, send).
+- Workflows: `alerts-match.yml` (diario 07:15 UTC, match) · `alerts-digest.yml` (diario 07:30 UTC, send).
 - Ventana de match write: sync success del `--sync-date` + `tenders.updated_at` (sin `since_days`).
 
 ```powershell

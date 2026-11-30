@@ -23,12 +23,15 @@ Horarios de producto **UTC** (configurar en el servicio externo):
 
 | Workflow | Cadencia estable (UTC) | Inputs productivos |
 |---|---|---|
-| [ingest-placsp.yml](workflows/ingest-placsp.yml) ×3 | lun 05:00 | `mode=live`, `upload_storage=true`; un job por `syndication` |
-| [ingest-catalunya.yml](workflows/ingest-catalunya.yml) | (cron externo) | `live`, `since_days=7`, `max_pages=20`, Storage on |
-| [ingest-euskadi.yml](workflows/ingest-euskadi.yml) | (cron externo) | `live`, `max_pages=50`–`100`, Storage on (página reciente automática) |
-| [alerts-match.yml](workflows/alerts-match.yml) | lun 08:00 | `mode=write` (`--phase match`) |
-| [alerts-digest.yml](workflows/alerts-digest.yml) | diario 09:00 | `mode=write-resend` (`--phase send`) |
+| [ingest-placsp.yml](workflows/ingest-placsp.yml) ×3 | diario 00:00 / 02:00 / 04:00 (`placsp` / `placsp_menores` / `placsp_agregadas`) | `mode=live`, `upload_storage=true`; un job por `syndication` |
+| [ingest-euskadi.yml](workflows/ingest-euskadi.yml) | diario 06:00 | `live`, `max_pages=50`–`100`, Storage on (página reciente automática) |
+| [ingest-catalunya.yml](workflows/ingest-catalunya.yml) | diario 06:30 | `live`, `since_days=7`, `max_pages=20`, Storage on |
+| [alerts-match.yml](workflows/alerts-match.yml) | diario 07:15 | `mode=write` (`--phase match`) |
+| [alerts-digest.yml](workflows/alerts-digest.yml) | diario 07:30 | `mode=write-resend` (`--phase send`) |
+| [cleanup-tenders.yml](workflows/cleanup-tenders.yml) | diario 17:00 | retención / purge (`apply` en el job externo) |
+| [cleanup-orphans.yml](workflows/cleanup-orphans.yml) | diario 17:15 | huérfanos RAW (`apply` en el job externo) |
 
+`offer-intake.yml` **no** está en el cron: solo disparo manual.  
 Disparo manual desde la UI de Actions: **dry-run** por defecto. Sin secrets, los modos write fallan en el guard.
 
 Detalle: [ADR 020](../docs/adr/020-alertas-match-post-ingesta-y-digest-diario.md) · [ADR 005](../docs/adr/005-ingesta-actions-manual-first-cron-off.md).
@@ -57,8 +60,8 @@ Mismo patrón: manual dry-run + dispatch productivo vía cron externo (tabla arr
 Workflow: [`.github/workflows/cleanup-orphans.yml`](workflows/cleanup-orphans.yml)  
 Script: [`scripts/borrar_huerfanos.py`](../scripts/borrar_huerfanos.py)
 
-- Disparo **solo manual** (`workflow_dispatch`). Sin cron por ahora.
-- Default: **`dry-run`** (lista + CSV artifact). Input **`apply`** borra de verdad.
+- Disparo `workflow_dispatch` (cron externo diario 17:15 UTC + manual).
+- Default manual: **`dry-run`** (lista + CSV artifact). Input **`apply`** borra de verdad (modo del job externo).
 - Huérfano = objeto en bucket `raw` sin fila en `source_artifacts` y más antiguo que `min_age_hours` (24).
 - **No** lanzar mientras corre una ingesta.
 - Tras `apply` en producción: conviene `VACUUM (FULL) storage.objects;` en SQL Editor.
@@ -76,7 +79,7 @@ Para probar desde una rama de trabajo: Actions → Cleanup orphan RAW → Run wo
 Workflow: [`.github/workflows/cleanup-tenders.yml`](workflows/cleanup-tenders.yml)  
 Script: [`scripts/purge_tenders.py`](../scripts/purge_tenders.py) · ADR: [031](../docs/adr/031-retencion-purge-tenders.md)
 
-- Disparo **solo manual**. Default **`dry-run`**; **`apply`** borra.
+- Disparo `workflow_dispatch` (cron externo diario 17:00 UTC + manual). Default manual: **`dry-run`**; **`apply`** borra (modo del job externo).
 - Include línea deadline: `min_deadline_age_months` (default 3).
 - Include línea null-deadline (opt-in): `include_null_deadline` + `null_deadline_min_stale_days` (default 90) — sin plazo **y** estado cerrado **y** sin actualizar ≥ M días.
 - Compartido: `source_code` opcional (vacío = todas), `limit` opcional.
@@ -94,7 +97,7 @@ Script: [`scripts/purge_tenders.py`](../scripts/purge_tenders.py) · ADR: [031](
 
 | Workflow | Rol |
 |---|---|
-| [alerts-match.yml](workflows/alerts-match.yml) | Post-ingesta (lun): match → `notification_queue` |
+| [alerts-match.yml](workflows/alerts-match.yml) | Post-ingesta (diario): match → `notification_queue` |
 | [alerts-digest.yml](workflows/alerts-digest.yml) | Diario: solo drenado → Resend |
 
 - Ventana de match = `source_sync` success/partial del día + `tenders.updated_at` (no `since_days`, no `last_seen_at`).

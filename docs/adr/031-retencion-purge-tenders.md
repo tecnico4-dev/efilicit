@@ -16,7 +16,7 @@ El plan Free de Supabase no aguanta histórico ilimitado (~3,6 KB canónicos por
 
 ## Decisión
 
-1. **Herramienta:** script `scripts/purge_tenders.py` + workflow manual `cleanup-tenders.yml` (`workflow_dispatch`). Default **dry-run**; `apply` borra de verdad. Cron externo aplazado.
+1. **Herramienta:** script `scripts/purge_tenders.py` + workflow `cleanup-tenders.yml` (`workflow_dispatch`). Default manual **dry-run**; `apply` borra de verdad. Cadencia productiva: cron externo diario **17:00 UTC** (modo `apply`); disparo manual sigue disponible.
 2. **Selección (include), parámetros por run** — dos líneas (unión por `tender_id`; si coincide, gana la de deadline):
    - **Línea deadline (siempre on):** `min_deadline_age_months` (default **3**): `deadline_at IS NOT NULL` y `deadline_at <= now() - N months`.
    - **Línea null-deadline (opt-in):** `include_null_deadline` (default **false**). Si on: `deadline_at IS NULL` **y** `status` cerrado (`adjudicada` / `resuelta` / `anulada` / `desierta` + alias EN) **y** `coalesce(updated_at, created_at) <= now() - M days` (`null_deadline_min_stale_days`, default **90**).

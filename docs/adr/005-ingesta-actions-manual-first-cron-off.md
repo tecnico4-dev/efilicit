@@ -76,10 +76,10 @@ La fila única de alertas del Paso 10 queda **sustituida en cadencia** por [ADR 
 
 | Workflow | Cadencia (UTC) | Modo productivo |
 |---|---|---|
-| `alerts-match.yml` | lun 08:00 | `--phase match` (ventana sync/`updated_at`; sin `since_days`) |
-| `alerts-digest.yml` | diario 09:00 | `--phase send --send` (solo drenado Resend) |
+| `alerts-match.yml` | diario 07:15 | `--phase match` (ventana sync/`updated_at`; sin `since_days`) |
+| `alerts-digest.yml` | diario 07:30 | `--phase send --send` (solo drenado Resend) |
 
-Ingestas lunes 05–07 sin cambio de horas de producto.
+Ingestas diarias UTC: PLACSP 00:00 / 02:00 / 04:00; Euskadi 06:00; Catalunya 06:30. Limpiezas: tenders 17:00; orphans 17:15. Detalle en el [runbook](../runbooks/external-cron-dispatch.md).
 
 ### Enmienda — despertador externo (2026-10-28)
 
