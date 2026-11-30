@@ -1,6 +1,6 @@
 # Limpieza de ficheros huérfanos en Storage bucket `raw`.
 # Huérfano = objeto en storage.objects sin fila en source_artifacts.
-# Disparo: solo workflow_dispatch (manual). Sin on.schedule por ahora.
+# Disparo: workflow_dispatch (cron externo diario 17:15 UTC + manual). Sin on.schedule.
 # Default = dry-run (simulación). apply borra de verdad.
 # No lanzar mientras corre una ingesta (el script ignora <24 h; aún así evita solapar).
 name: Cleanup orphan RAW
