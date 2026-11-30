@@ -13,7 +13,6 @@ export const OFFER_STAGES = [
   "analisis",
   "preparacion",
   "presentada",
-  "en_evaluacion",
   "requerimiento",
   "adjudicada",
   "no_adjudicada",
@@ -30,7 +29,6 @@ export const ACTIVE_OFFER_STAGES = [
   "analisis",
   "preparacion",
   "presentada",
-  "en_evaluacion",
   "requerimiento",
 ] as const satisfies readonly OfferStage[];
 
@@ -42,10 +40,9 @@ export const HISTORIC_OFFER_STAGES = [
 
 export const OFFER_STAGE_LABELS: Record<OfferStage, string> = {
   interes: "Interés",
-  analisis: "Análisis / Go-No go",
+  analisis: "Análisis",
   preparacion: "En preparación",
   presentada: "Presentada",
-  en_evaluacion: "En evaluación",
   requerimiento: "Requerimiento",
   adjudicada: "Adjudicada",
   no_adjudicada: "No adjudicada",
@@ -566,6 +563,7 @@ export const OFFER_LOG_EVENT_TYPES = [
   "alta_expediente",
   "stage_change",
   "go_decision",
+  "extraccion_anuncio",
   "aclaracion",
   "rectificacion",
   "ampliacion_plazo",
@@ -593,6 +591,7 @@ export const OFFER_LOG_EVENT_LABELS: Record<OfferLogEventType, string> = {
   alta_expediente: "Alta del expediente",
   stage_change: "Cambio de etapa",
   go_decision: "Decisión GO / NO-GO",
+  extraccion_anuncio: "Extracción del anuncio",
   aclaracion: "Aclaración",
   rectificacion: "Rectificación",
   ampliacion_plazo: "Ampliación de plazo",
@@ -732,6 +731,41 @@ export async function advanceOfferCaseToAnalisis(
     offerCaseId: input.offerCaseId,
     eventType: "stage_change",
     body: "Paso de Interés a Análisis.",
+    createdBy: input.createdBy,
+  });
+
+  return { error: null };
+}
+
+/** En preparación → Presentada (`presented_on` = hoy si faltaba). */
+export async function markOfferCasePresented(
+  client: SupabaseClient<Database>,
+  input: { offerCaseId: string; createdBy: string | null },
+): Promise<{ error: Error | null }> {
+  const { data: current, error: readError } = await client
+    .from("offer_cases")
+    .select("presented_on")
+    .eq("id", input.offerCaseId)
+    .eq("stage", "preparacion")
+    .maybeSingle();
+  if (readError) return { error: new Error(readError.message) };
+  if (!current) return { error: new Error("offer_case not in preparacion") };
+
+  const today = madridTodayIso();
+  const { error } = await client
+    .from("offer_cases")
+    .update({
+      stage: "presentada",
+      presented_on: current.presented_on ?? today,
+    })
+    .eq("id", input.offerCaseId)
+    .eq("stage", "preparacion");
+  if (error) return { error: new Error(error.message) };
+
+  void insertOfferCaseLog(client, {
+    offerCaseId: input.offerCaseId,
+    eventType: "stage_change",
+    body: "Paso de En preparación a Presentada.",
     createdBy: input.createdBy,
   });
 

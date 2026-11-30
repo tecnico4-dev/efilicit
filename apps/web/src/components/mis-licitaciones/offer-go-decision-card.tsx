@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { formatDateMadrid } from "@/lib/datetime";
+import { OFFER_ACTION_ERROR } from "@/components/mis-licitaciones/offer-user-facing-error";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   asOfferGoDecision,
@@ -55,6 +56,7 @@ export function OfferGoDecisionCard({
   reason,
   decidedAt,
   decidedByName,
+  readOnly = false,
 }: {
   offerCaseId: string;
   userId: string;
@@ -62,6 +64,8 @@ export function OfferGoDecisionCard({
   reason: string | null;
   decidedAt: string | null;
   decidedByName: string | null;
+  /** Expediente histórico: solo consulta, sin revisar/tomar decisión. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const parsed = asOfferGoDecision(decision);
@@ -93,7 +97,7 @@ export function OfferGoDecisionCard({
     });
     setPending(false);
     if (result.error) {
-      setError(result.error.message);
+      setError(OFFER_ACTION_ERROR);
       return;
     }
     setEditing(false);
@@ -199,15 +203,17 @@ export function OfferGoDecisionCard({
               </span>
             )}
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={openEditor}
-            className="shrink-0"
-          >
-            {decided ? "Revisar decisión" : "Tomar decisión"}
-          </Button>
+          {!readOnly ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={openEditor}
+              className="shrink-0"
+            >
+              {decided ? "Revisar decisión" : "Tomar decisión"}
+            </Button>
+          ) : null}
         </div>
       )}
     </div>

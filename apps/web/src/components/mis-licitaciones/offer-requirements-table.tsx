@@ -20,6 +20,7 @@ import {
   REQUIREMENT_CATEGORY_LABELS,
 } from "@/components/mis-licitaciones/offer-case-sections";
 import { useDetailTabsLeaveGuard } from "@/components/mis-licitaciones/detail-tabs";
+import { OFFER_ACTION_ERROR } from "@/components/mis-licitaciones/offer-user-facing-error";
 import {
   EMPTY_OFFER_REQUIREMENTS_FILTERS,
   OWNER_UNASSIGNED,
@@ -94,6 +95,68 @@ function membersForRequirement(
 function envelopeLabel(value: OfferEnvelope | string): string {
   if (value === "ninguno") return "—";
   return ENVELOPE_LABELS[value] ?? value;
+}
+
+/** Texto del pliego útil bajo el título (evita duplicar si ya está en el title). */
+function usefulLiteralText(
+  title: string,
+  literal: string | null | undefined,
+): string | null {
+  if (!literal) return null;
+  const flatTitle = title.split(/\s+/).join(" ").trim();
+  const flatLiteral = literal.split(/\s+/).join(" ").trim();
+  if (!flatLiteral) return null;
+  if (flatTitle === flatLiteral) return null;
+  if (flatTitle.endsWith(`: ${flatLiteral}`)) return null;
+  if (flatTitle.endsWith(flatLiteral) && flatTitle.length > flatLiteral.length) {
+    return null;
+  }
+  return flatLiteral;
+}
+
+function RequirementPliegoLiteral({
+  title,
+  literalText,
+  muted,
+}: {
+  title: string;
+  literalText: string | null | undefined;
+  muted?: boolean;
+}) {
+  const text = usefulLiteralText(title, literalText);
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  return (
+    <div className="mt-1.5">
+      <button
+        type="button"
+        className={cn(
+          "inline-flex items-center gap-1 text-[0.7rem] font-medium underline-offset-2 hover:underline",
+          muted ? "text-muted-foreground/50" : "text-primary/80",
+        )}
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+      >
+        <span aria-hidden className="inline-block w-3 text-center">
+          {open ? "▾" : "▸"}
+        </span>
+        {open ? "Ocultar texto del pliego" : "Texto del pliego"}
+      </button>
+      {open ? (
+        <p
+          className={cn(
+            "mt-1.5 whitespace-pre-wrap rounded-md border border-border/70 bg-muted/30 px-2.5 py-2 text-xs font-normal leading-relaxed",
+            muted ? "text-muted-foreground/55" : "text-muted-foreground",
+          )}
+        >
+          {text}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 const ENVELOPE_OPTIONS = OFFER_ENVELOPES.map((value) => ({
@@ -1041,7 +1104,7 @@ export function OfferRequirementsTable({
     });
     setDeletingBusy(false);
     if (result.error) {
-      setError(result.error.message);
+      setError(OFFER_ACTION_ERROR);
       return;
     }
     exitSelecting();
@@ -1094,7 +1157,7 @@ export function OfferRequirementsTable({
       });
       if (result.error) {
         setSaving(false);
-        setError(result.error.message);
+        setError(OFFER_ACTION_ERROR);
         return false;
       }
     }
@@ -1148,7 +1211,7 @@ export function OfferRequirementsTable({
     });
     setCreatingBusy(false);
     if (result.error) {
-      setError(result.error.message);
+      setError(OFFER_ACTION_ERROR);
       return false;
     }
     setCreating(false);
@@ -1345,8 +1408,9 @@ export function OfferRequirementsTable({
             return (
               <article
                 key={item.id}
+                data-offer-requirement-id={item.id}
                 className={cn(
-                  "rounded-lg border border-border bg-surface p-3",
+                  "rounded-lg border border-border bg-surface p-3 transition-shadow",
                   naLocked && !selecting && "opacity-80",
                   selecting && isSelected && "border-primary/50 bg-primary/5",
                   selecting && "cursor-pointer",
@@ -1412,6 +1476,11 @@ export function OfferRequirementsTable({
                         </span>
                       ) : null}
                     </p>
+                    <RequirementPliegoLiteral
+                      title={item.title}
+                      literalText={item.literal_text}
+                      muted={naLocked}
+                    />
                   </div>
                   <TypeTextSelect
                     value={item.requirement_type as OfferRequirementType}
@@ -1570,8 +1639,9 @@ export function OfferRequirementsTable({
                 return (
                   <tr
                     key={item.id}
+                    data-offer-requirement-id={item.id}
                     className={cn(
-                      "border-b border-border/80",
+                      "border-b border-border/80 transition-shadow",
                       selecting && isSelected && "bg-primary/5",
                       selecting && "cursor-pointer",
                     )}
@@ -1633,6 +1703,11 @@ export function OfferRequirementsTable({
                           </span>
                         ) : null}
                       </p>
+                      <RequirementPliegoLiteral
+                        title={item.title}
+                        literalText={item.literal_text}
+                        muted={naLocked}
+                      />
                     </td>
                     <td className={tdCenter}>
                       <TypeTextSelect

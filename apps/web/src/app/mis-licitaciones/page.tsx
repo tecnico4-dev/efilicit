@@ -37,8 +37,8 @@ export default async function MisLicitacionesPage({ searchParams }: PageProps) {
     return (
       <main className={PAGE_MAIN_FAVORITES_CLASS}>
         <ErrorState>
-          No hay perfil en public.users:{" "}
-          {profile.error?.message ?? "desconocido"}
+          No se pudo cargar tu cuenta. Cierra sesión e inicia de nuevo, o
+          contacta con soporte.
         </ErrorState>
       </main>
     );
@@ -84,7 +84,9 @@ export default async function MisLicitacionesPage({ searchParams }: PageProps) {
 
       <div className={PAGE_TITLE_RULE}>
         {casesResult.error ? (
-          <ErrorState>{casesResult.error.message}</ErrorState>
+          <ErrorState>
+            No se pudo cargar Mis licitaciones. Inténtalo de nuevo.
+          </ErrorState>
         ) : (
           <MisLicitacionesSection
             key={tab}

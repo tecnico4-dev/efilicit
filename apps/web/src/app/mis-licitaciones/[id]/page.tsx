@@ -15,6 +15,7 @@ import {
   listOfferCasePliegos,
   listOfferDeliverables,
   listOfferMilestones,
+  listOfferTasks,
   type OfferCaseTeamMember,
   type OfferOwnerMember,
   type OfferStage,
@@ -25,7 +26,10 @@ import {
 } from "@/lib/bid-countdown";
 import { formatDateMadrid, formatDateTimeMadrid } from "@/lib/datetime";
 import { formatTenderStatus } from "@/lib/tender-labels";
-import { PAGE_MAIN_WIDE_CLASS } from "@/components/shell/page-width";
+import {
+  PAGE_MAIN_FAVORITES_CLASS,
+  PAGE_MAIN_WIDE_CLASS,
+} from "@/components/shell/page-width";
 import { ErrorState } from "@/components/ui/state-message";
 import { FavoriteKindBubble } from "@/components/favorites/favorite-kind-bubble";
 import { DetailTabs } from "@/components/mis-licitaciones/detail-tabs";
@@ -40,6 +44,8 @@ import {
   AdvanceToAnalisisButton,
   AdvanceToAnalisisLink,
 } from "@/components/mis-licitaciones/advance-to-analisis-button";
+import { MarkAsPresentedLink } from "@/components/mis-licitaciones/mark-as-presented-link";
+import { OfferPresentedCard } from "@/components/mis-licitaciones/offer-presented-card";
 import { AwardCriteriaSummary } from "@/components/mis-licitaciones/award-criteria-summary";
 import {
   OfferCalendarTimeline,
@@ -47,6 +53,8 @@ import {
 } from "@/components/mis-licitaciones/offer-calendar-timeline";
 import { OfferCaseLogPanel } from "@/components/mis-licitaciones/offer-case-log-panel";
 import { OfferGoDecisionCard } from "@/components/mis-licitaciones/offer-go-decision-card";
+import { buildMissingItems } from "@/components/mis-licitaciones/offer-missing-items";
+import { OfferMissingPanel } from "@/components/mis-licitaciones/offer-missing-panel";
 import { OfferTasksPanel } from "@/components/mis-licitaciones/offer-tasks-panel";
 import { TenderFichaModalButton } from "@/components/mis-licitaciones/tender-ficha-modal";
 import { cn } from "@/lib/cn";
@@ -82,8 +90,8 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
     return (
       <main className={PAGE_MAIN_WIDE_CLASS}>
         <ErrorState>
-          No hay perfil en public.users:{" "}
-          {profile.error?.message ?? "desconocido"}
+          No se pudo cargar tu cuenta. Cierra sesión e inicia de nuevo, o
+          contacta con soporte.
         </ErrorState>
       </main>
     );
@@ -94,7 +102,9 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
   if (error) {
     return (
       <main className={PAGE_MAIN_WIDE_CLASS}>
-        <ErrorState>{error.message}</ErrorState>
+        <ErrorState>
+          No se pudo cargar el expediente. Inténtalo de nuevo.
+        </ErrorState>
       </main>
     );
   }
@@ -107,6 +117,7 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
     deliverablesResult,
     milestonesResult,
     viewerMemberResult,
+    tasksResult,
   ] = await Promise.all([
     listOfferCaseMembers(supabase, offerCase.id),
     getLatestOfferCaseIntake(supabase, offerCase.id),
@@ -114,9 +125,11 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
     listOfferDeliverables(supabase, offerCase.id),
     listOfferMilestones(supabase, offerCase.id),
     getEficenMemberIdByUserId(supabase, profile.data.id),
+    listOfferTasks(supabase, offerCase.id),
   ]);
   const teamMembers = teamResult.data;
   const viewerMemberId = viewerMemberResult.data;
+  const tasks = tasksResult.data;
   const milestones = milestonesResult.data;
   const hasPresentationMilestone = milestones.some(
     (m) => m.code === "presentacion",
@@ -186,14 +199,8 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
     : { data: null, error: null };
   const tenderFull = tenderDetailResult.data;
 
-  const pendingReqs = offerCase.requirements.filter(
-    (r) => r.prep_status !== "listo",
-  );
-  const due =
-    pendingReqs.find((r) => r.internal_due_at)?.internal_due_at ??
-    offerCase.internal_deadline_at ??
-    tenderSummary?.deadline_at ??
-    null;
+  /** Riesgo plazo = deadline oficial de la licitación (no plazos internos de requisitos). */
+  const due = tenderSummary?.deadline_at ?? null;
   const historic = isHistoric(offerCase.stage);
   const cd = formatCountdown(historic ? null : due);
   const total = offerCase.requirements.length;
@@ -206,39 +213,14 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
   );
   const exclOk = excl.filter((r) => r.compliance_status === "cumple").length;
 
-  const missing = [
-    ...offerCase.requirements
-      .filter((r) => r.compliance_status === "no_cumple")
-      .map((r) => ({
-        tone: "bad" as const,
-        title: r.title,
-        detail: "Excluyente / no cumple",
-      })),
-    ...pendingReqs
-      .filter(
-        (r) =>
-          r.internal_due_at && new Date(r.internal_due_at).getTime() < Date.now(),
-      )
-      .map((r) => ({
-        tone: "bad" as const,
-        title: r.title,
-        detail: "Vencido",
-      })),
-    ...pendingReqs
-      .filter(
-        (r) =>
-          !r.internal_due_at ||
-          new Date(r.internal_due_at).getTime() >= Date.now(),
-      )
-      .slice(0, 6)
-      .map((r) => ({
-        tone: "warn" as const,
-        title: r.title,
-        detail: r.internal_due_at
-          ? `Vence ${formatDateMadrid(r.internal_due_at)}`
-          : "Pendiente de preparar",
-      })),
-  ];
+  const matrixReqs = offerCase.requirements.filter(
+    (r) => r.category !== "criterio_adjudicacion",
+  );
+  const missing = historic
+    ? []
+    : buildMissingItems(matrixReqs, tasks, {
+        viewerMemberId,
+      });
 
   const stageLabel =
     offerCase.stage in OFFER_STAGE_LABELS
@@ -246,7 +228,9 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
       : offerCase.stage;
 
   return (
-    <main className={PAGE_MAIN_WIDE_CLASS}>
+    <main
+      className={historic ? PAGE_MAIN_FAVORITES_CLASS : PAGE_MAIN_WIDE_CLASS}
+    >
       <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -279,23 +263,32 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
           {tenderFull ? <TenderFichaModalButton tender={tenderFull} /> : null}
         </div>
 
-        <div className="mt-4 grid gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-5">
-          <Kpi
-            label="Requisitos excluyentes"
-            value={
-              excl.length > 0
-                ? `${exclOk}/${excl.length}`
-                : total > 0
-                  ? `${ready}/${total} prep.`
-                  : "Sin requisitos"
-            }
-            valueSize="lg"
-          />
-          <Kpi
-            label="Preparación"
-            value={prepPct != null ? `${prepPct}%` : "—"}
-            bar={prepPct}
-          />
+        <div
+          className={cn(
+            "mt-4 grid gap-2.5 pt-1 sm:grid-cols-2",
+            historic ? "lg:grid-cols-2" : "lg:grid-cols-5",
+          )}
+        >
+          {!historic ? (
+            <Kpi
+              label="Requisitos excluyentes"
+              value={
+                excl.length > 0
+                  ? `${exclOk}/${excl.length}`
+                  : total > 0
+                    ? `${ready}/${total} prep.`
+                    : "Sin requisitos"
+              }
+              valueSize="lg"
+            />
+          ) : null}
+          {!historic ? (
+            <Kpi
+              label="Preparación"
+              value={prepPct != null ? `${prepPct}%` : "—"}
+              bar={prepPct}
+            />
+          ) : null}
           {offerCase.stage === "interes" ? (
             <OutlinedField label="Estado">
               <p className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
@@ -306,27 +299,97 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
                 userId={profile.data.id}
               />
             </OutlinedField>
+          ) : offerCase.stage === "preparacion" ? (
+            <OutlinedField label="Estado">
+              <p className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+                {stageLabel}
+              </p>
+              <MarkAsPresentedLink
+                offerCaseId={offerCase.id}
+                userId={profile.data.id}
+                requirements={matrixReqs}
+                tasks={tasks}
+              />
+            </OutlinedField>
           ) : (
-            <Kpi label="Estado" value={stageLabel} valueSize="lg" />
+            <Kpi
+              label="Estado"
+              value={stageLabel}
+              valueSize="lg"
+              className={
+                historic
+                  ? "flex min-h-[4.75rem] flex-col justify-center"
+                  : undefined
+              }
+            />
           )}
-          <DeadlineRiskKpi
-            historic={historic}
-            dueIso={due}
-            tone={cd.tone}
-          />
+          {!historic ? (
+            <DeadlineRiskKpi
+              historic={historic}
+              dueIso={due}
+              tone={cd.tone}
+            />
+          ) : null}
           <OwnerTeamKpi
             owner={offerCase.owner_member}
             team={teamMembers}
+            className={
+              historic
+                ? "flex min-h-[4.75rem] flex-col justify-center"
+                : undefined
+            }
           />
         </div>
       </section>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+      <div
+        className={cn(
+          "mt-6 grid gap-4",
+          !historic && "lg:grid-cols-[minmax(0,1fr)_260px]",
+        )}
+      >
         <div className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5">
           <DetailTabs
             panes={{
               resumen: (
                 <div className="space-y-5 text-sm">
+                  {historic ? (
+                    <div className="rounded-xl border border-border bg-muted/25 p-4 sm:p-5">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        Resultado
+                      </h3>
+                      <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <div>
+                          <dt className="text-xs text-muted-foreground">
+                            Estado final
+                          </dt>
+                          <dd className="mt-0.5 text-base font-semibold text-foreground">
+                            {stageLabel}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">
+                            Fecha de cierre
+                          </dt>
+                          <dd className="mt-0.5 text-base font-medium text-foreground">
+                            {offerCase.outcome_on
+                              ? formatDateMadrid(offerCase.outcome_on)
+                              : "—"}
+                          </dd>
+                        </div>
+                        {offerCase.discard_reason?.trim() ? (
+                          <div className="sm:col-span-2">
+                            <dt className="text-xs text-muted-foreground">
+                              Motivo de descarte
+                            </dt>
+                            <dd className="mt-0.5 whitespace-pre-wrap text-sm text-foreground">
+                              {offerCase.discard_reason.trim()}
+                            </dd>
+                          </div>
+                        ) : null}
+                      </dl>
+                    </div>
+                  ) : null}
                   {offerCase.stage === "interes" ? (
                     <AdvanceToAnalisisButton
                       offerCaseId={offerCase.id}
@@ -343,11 +406,26 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
                       reason={offerCase.go_reason}
                       decidedAt={offerCase.go_decided_at}
                       decidedByName={offerCase.go_decider_name}
+                      readOnly={
+                        historic ||
+                        offerCase.stage === "presentada" ||
+                        offerCase.stage === "requerimiento"
+                      }
+                    />
+                  ) : null}
+
+                  {offerCase.stage === "preparacion" ? (
+                    <OfferPresentedCard
+                      offerCaseId={offerCase.id}
+                      userId={profile.data.id}
+                      requirements={matrixReqs}
+                      tasks={tasks}
                     />
                   ) : null}
 
                   <AwardCriteriaSummary
                     deliverables={deliverablesResult.data}
+                    readOnly={historic}
                   />
 
                   <div className="rounded-xl border border-border bg-muted/25 p-4 sm:p-5">
@@ -362,11 +440,8 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
                   </div>
                 </div>
               ),
-              requisitos: (() => {
-                const matrixReqs = offerCase.requirements.filter(
-                  (r) => r.category !== "criterio_adjudicacion",
-                );
-                return matrixReqs.length === 0 ? (
+              requisitos:
+                matrixReqs.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
                     Sin requisitos en este expediente.
                   </p>
@@ -378,14 +453,11 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
                     team={teamMembers}
                     actionsLocked={offerCase.stage === "interes"}
                   />
-                );
-              })(),
+                ),
               sobres: (
                 <SobresList
                   deliverables={deliverablesResult.data}
-                  requirements={offerCase.requirements.filter(
-                    (r) => r.category !== "criterio_adjudicacion",
-                  )}
+                  requirements={matrixReqs}
                 />
               ),
               pliegos: (
@@ -394,11 +466,29 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
                     offerCaseId={offerCase.id}
                     userId={profile.data.id}
                     intake={intakeResult.data}
+                    hasStructuredData={
+                      (pliegosResult.data?.length ?? 0) > 0 ||
+                      offerCase.requirements.length > 0 ||
+                      (deliverablesResult.data?.length ?? 0) > 0
+                    }
                   />
                   {pliegosResult.error ? (
-                    <ErrorState>{pliegosResult.error.message}</ErrorState>
+                    <ErrorState>
+                      No se pudo cargar los pliegos. Inténtalo de nuevo.
+                    </ErrorState>
                   ) : (
-                    <PliegosList pliegos={pliegosResult.data} />
+                    <PliegosList
+                      pliegos={pliegosResult.data}
+                      intakeStatus={
+                        (intakeResult.data?.status as
+                          | "pending"
+                          | "processing"
+                          | "done"
+                          | "failed"
+                          | null
+                          | undefined) ?? null
+                      }
+                    />
                   )}
                 </div>
               ),
@@ -410,15 +500,25 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
                   workersEnabled={offerCase.stage !== "interes"}
                 />
               ),
-              tareas: (
-                <OfferTasksPanel
-                  offerCaseId={offerCase.id}
-                  userId={profile.data.id}
-                  viewerMemberId={viewerMemberId}
-                  owner={offerCase.owner_member}
-                  team={teamMembers}
-                />
-              ),
+              tareas:
+                offerCase.stage === "interes" ? null : (
+                  <OfferTasksPanel
+                    key={`tasks-${offerCase.stage}`}
+                    offerCaseId={offerCase.id}
+                    userId={profile.data.id}
+                    viewerMemberId={viewerMemberId}
+                    owner={offerCase.owner_member}
+                    team={teamMembers}
+                    readOnly={historic}
+                    initialFilterPreset={
+                      historic ||
+                      offerCase.stage === "presentada" ||
+                      offerCase.stage === "requerimiento"
+                        ? "todas"
+                        : undefined
+                    }
+                  />
+                ),
               calendario: showCalendarTab ? (
                 <OfferCalendarTimeline events={calendarEvents} />
               ) : null,
@@ -432,36 +532,7 @@ export default async function MisLicitacionDetailPage({ params }: PageProps) {
           />
         </div>
 
-        <aside className="h-fit rounded-xl border border-border bg-surface p-4 lg:sticky lg:top-24">
-          <h2 className="text-sm font-semibold text-foreground">Qué falta</h2>
-          {historic ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Expediente histórico. El panel accionable aplica a activas.
-            </p>
-          ) : missing.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              No hay pendientes detectados.
-            </p>
-          ) : (
-            <ul className="mt-3 space-y-2">
-              {missing.map((m) => (
-                <li
-                  key={`${m.title}-${m.detail}`}
-                  className={cn(
-                    "rounded-r-md border-l-4 px-3 py-2 text-sm",
-                    m.tone === "bad" &&
-                      "border-destructive bg-destructive/10 text-foreground",
-                    m.tone === "warn" &&
-                      "border-amber-500 bg-amber-50 text-foreground",
-                  )}
-                >
-                  <p className="font-medium">{m.title}</p>
-                  <p className="text-xs text-muted-foreground">{m.detail}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </aside>
+        {!historic ? <OfferMissingPanel items={missing} /> : null}
       </div>
     </main>
   );
@@ -497,14 +568,16 @@ function Kpi({
   value,
   bar,
   valueSize = "md",
+  className,
 }: {
   label: string;
   value: string;
   bar?: number | null;
   valueSize?: "md" | "lg";
+  className?: string;
 }) {
   return (
-    <OutlinedField label={label}>
+    <OutlinedField label={label} className={className}>
       <p
         className={cn(
           "font-semibold text-foreground",
@@ -637,9 +710,11 @@ function PersonAvatar({
 function OwnerTeamKpi({
   owner,
   team,
+  className,
 }: {
   owner: OfferOwnerMember | null;
   team: OfferCaseTeamMember[];
+  className?: string;
 }) {
   const ownerName = owner?.display_name?.trim() || null;
   const crew = team.filter((row) => row.member_id !== owner?.id);
@@ -647,7 +722,7 @@ function OwnerTeamKpi({
   const extra = crew.length - visible.length;
 
   return (
-    <OutlinedField label="Responsable y equipo">
+    <OutlinedField label="Responsable y equipo" className={className}>
       <div className="flex min-w-0 items-center gap-2.5">
         {owner && ownerName ? (
           <>
